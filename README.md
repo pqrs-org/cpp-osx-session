@@ -3,7 +3,8 @@
 
 # cpp-osx-session
 
-A utility of `SCDynamicStoreCopyConsoleUser`.
+Read the current macOS session attributes with `CGSessionCopyCurrentDictionary`
+and monitor changes to the session's on-console status.
 
 ## Requirements
 
