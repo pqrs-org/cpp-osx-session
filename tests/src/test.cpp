@@ -1,7 +1,9 @@
 #include <boost/ut.hpp>
+#include <future>
 #include <pqrs/cf/number.hpp>
 #include <pqrs/cf/string.hpp>
 #include <pqrs/osx/session.hpp>
+#include <stdexcept>
 
 int main() {
   using namespace boost::ut;
@@ -77,6 +79,34 @@ int main() {
 
     auto monitor = std::make_shared<pqrs::osx::session::monitor>(dispatcher);
 
+    auto disconnected = monitor->connect({
+        .on_console_changed = [](bool) {
+          expect(false);
+        },
+    });
+    disconnected.reset();
+
+    auto throwing = monitor->connect({
+        .on_console_changed = [](bool) {
+          throw std::runtime_error("test handler error");
+        },
+    });
+    std::promise<bool> notified;
+    auto notification = notified.get_future();
+    auto connection = monitor->connect({
+        .on_console_changed = [&](bool) {
+          notified.set_value(dispatcher->dispatcher_thread());
+        },
+    });
+
+    // The initial poll always publishes a value, regardless of login state.
+    monitor->async_start(std::chrono::hours(1));
+    if (expect(notification.wait_for(std::chrono::seconds(5)) == std::future_status::ready)) {
+      expect(notification.get());
+    }
+
+    connection.reset();
+    throwing.reset();
     monitor = nullptr;
 
     dispatcher->terminate();

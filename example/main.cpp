@@ -46,8 +46,10 @@ int main() {
 
   auto monitor = std::make_shared<pqrs::osx::session::monitor>(dispatcher);
 
-  monitor->on_console_changed.connect([](auto&& on_console) {
-    std::cout << "on_console_changed: " << on_console << std::endl;
+  auto connection = monitor->connect({
+      .on_console_changed = [](bool on_console) {
+        std::cout << "on_console_changed: " << on_console << std::endl;
+      },
   });
 
   monitor->async_start(std::chrono::milliseconds(1000));
@@ -58,6 +60,7 @@ int main() {
 
   // ============================================================
 
+  connection.reset();
   monitor = nullptr;
 
   dispatcher->terminate();

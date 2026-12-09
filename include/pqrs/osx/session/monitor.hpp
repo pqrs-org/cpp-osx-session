@@ -7,9 +7,14 @@
 // `pqrs::osx::session::monitor` can be used safely in a multi-threaded environment.
 
 #include "session.hpp"
-#include <nod/nod.hpp>
+#include <cstdio>
+#include <exception>
+#include <functional>
 #include <optional>
 #include <pqrs/dispatcher.hpp>
+#include <pqrs/signal_slot/scoped_connection.hpp>
+#include <pqrs/signal_slot/signal.hpp>
+#include <utility>
 
 namespace pqrs::osx::session {
 class monitor final : public dispatcher::extra::dispatcher_client {
@@ -18,9 +23,34 @@ private:
   pqrs::dispatcher::extra::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
 
 public:
-  // Signals (invoked from the dispatcher thread)
+  struct handlers final {
+    std::function<void(bool)> on_console_changed{};
+  };
 
-  nod::signal<void(bool)> on_console_changed;
+  // Handlers run on the dispatcher thread. Keep the returned connection while
+  // notifications are needed and reset or destroy it outside its callbacks.
+  // Handler exceptions are reported to stderr and delivery continues.
+  [[nodiscard]] signal_slot::scoped_connection connect(const handlers& callbacks) {
+    return connect(handlers(callbacks));
+  }
+
+  [[nodiscard]] signal_slot::scoped_connection connect(handlers&& callbacks) {
+    if (!callbacks.on_console_changed) {
+      return {};
+    }
+
+    std::function<void(bool)> callback;
+    callback.swap(callbacks.on_console_changed);
+    return on_console_changed_.connect([callback = std::move(callback)](bool on_console) {
+      try {
+        callback(on_console);
+      } catch (const std::exception& error) {
+        std::fprintf(stderr, "cpp-osx-session: on_console_changed handler threw: %s\n", error.what());
+      } catch (...) {
+        std::fputs("cpp-osx-session: on_console_changed handler threw an unknown exception\n", stderr);
+      }
+    });
+  }
 
   // Methods
 
@@ -49,7 +79,7 @@ public:
 
           if (old_value != new_value) {
             enqueue_to_dispatcher([this, new_value] {
-              on_console_changed(new_value);
+              on_console_changed_(new_value);
             });
           }
 
@@ -63,6 +93,7 @@ public:
   }
 
 private:
+  signal_slot::signal<void(bool)> on_console_changed_;
   std::optional<bool> on_console_;
 
   // Construct after potentially throwing members; destruction requires detach.
