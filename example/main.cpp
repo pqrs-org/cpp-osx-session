@@ -1,3 +1,4 @@
+#include <pqrs/thread_wait.hpp>
 #include <csignal>
 #include <iostream>
 #include <pqrs/osx/autorelease_pool.hpp>
