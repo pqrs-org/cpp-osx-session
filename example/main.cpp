@@ -1,8 +1,8 @@
-#include <pqrs/thread_wait.hpp>
 #include <csignal>
 #include <iostream>
 #include <pqrs/osx/autorelease_pool.hpp>
 #include <pqrs/osx/session.hpp>
+#include <pqrs/thread_wait.hpp>
 
 namespace {
 auto global_wait = pqrs::make_thread_wait();
